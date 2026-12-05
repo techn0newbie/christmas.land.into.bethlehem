@@ -1425,20 +1425,23 @@ async function doLookup() {
       container.innerHTML = '';
 
       // QR Grup: satu kartu untuk setiap Kode Grup yang anggotanya 2 orang atau lebih
-      const groupCount = {};
-      results.forEach(r => { if (r.kodeGrup) groupCount[r.kodeGrup] = (groupCount[r.kodeGrup] || 0) + 1; });
-      Object.keys(groupCount).filter(k => groupCount[k] >= 2).forEach((kode, gi) => {
+      // Jumlah anggota diambil dari server (groupSize), jadi kartu tetap muncul walau hanya satu orang yang ditemukan (cari lewat ID)
+      const groupInfo = {};
+      results.forEach(r => { if (r.kodeGrup && Number(r.groupSize) >= 2) groupInfo[r.kodeGrup] = Number(r.groupSize); });
+      Object.keys(groupInfo).forEach((kode, gi) => {
+        const shown = results.filter(r => r.kodeGrup === kode).length;
         const gcard = document.createElement('div');
         gcard.style.cssText = 'background:white;border:2px solid var(--amber);border-radius:14px;overflow:hidden;margin-bottom:1rem;';
         gcard.innerHTML =
           '<div style="background:var(--amber);color:white;padding:0.85rem 1.25rem;text-align:center">' +
             '<div style="font-size:0.78rem;opacity:0.9">QR Grup</div>' +
-            '<div style="font-size:1rem;font-weight:700;margin-top:0.1rem">' + groupCount[kode] + ' orang dalam satu pendaftaran</div>' +
+            '<div style="font-size:1rem;font-weight:700;margin-top:0.1rem">' + groupInfo[kode] + ' orang dalam satu pendaftaran</div>' +
           '</div>' +
           '<div style="padding:1.1rem;text-align:center">' +
             '<div style="font-family:monospace;font-size:1.2rem;font-weight:800;color:var(--amber);letter-spacing:2px;margin-bottom:0.5rem">' + esc(kode) + '</div>' +
             '<div id="qrcode-group-' + gi + '" class="qr-center" style="margin-bottom:0.25rem"></div>' +
             '<p class="qr-hint">Sekali scan untuk absen semua anggota. Petugas akan mengonfirmasi siapa saja yang hadir.</p>' +
+            (shown < groupInfo[kode] ? '<p class="qr-hint" style="margin-top:0.4rem"><strong>Menampilkan ' + shown + ' dari ' + groupInfo[kode] + ' orang.</strong> Ketik kode di atas pada kolom pencarian untuk melihat semua anggota.</p>' : '') +
           '</div>';
         container.appendChild(gcard);
         setTimeout(() => { if (document.getElementById('qrcode-group-' + gi)) renderGroupQR('qrcode-group-' + gi, kode, 200); }, 100);
@@ -1460,6 +1463,7 @@ async function doLookup() {
           '<div style="padding:1.1rem;text-align:center">' +
             '<div style="font-family:monospace;font-size:1.2rem;font-weight:800;color:' + (isLunas ? 'var(--ok)' : 'var(--amber)') + ';letter-spacing:2px;margin-bottom:0.5rem">' + r.id + '</div>' +
             ticketBadgeHTML(r.tiket || '') + jenisBadgeHTML(r) +
+            (r.kodeGrup && Number(r.groupSize) >= 2 ? '<div style="font-size:0.78rem;color:var(--text-muted);margin-top:0.4rem">Kode Grup: <strong style="font-family:monospace;letter-spacing:1px">' + esc(r.kodeGrup) + '</strong></div>' : '') +
             '<div style="font-size:0.8rem;color:var(--text-muted);margin-top:0.4rem;margin-bottom:0.9rem">' +
               r.phone + (r.kota ? '  •  ' + r.kota : '') + (r.pd ? '  •  ' + r.pd : '') +
             '</div>' +
