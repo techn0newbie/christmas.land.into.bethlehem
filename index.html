@@ -177,6 +177,11 @@
   .person-card { border: 2px solid var(--green); border-radius: 14px; overflow: hidden; margin-bottom: 1rem; background: white; break-inside: avoid; page-break-inside: avoid; }
   .person-card-head { background: var(--green-dark); color: white; padding: 0.75rem 1.1rem; text-align: center; font-weight: 700; font-size: 1rem; }
   .person-card-body { padding: 1rem 0.5rem 0.25rem; text-align: center; }
+  .grp-row { display: flex; align-items: center; gap: 0.7rem; padding: 0.6rem 0.75rem; border: 1.5px solid #F0C4B5; border-radius: 10px; background: white; margin-bottom: 0.45rem; cursor: pointer; text-align: left; }
+  .grp-row.done { background: #f1f1f1; cursor: default; }
+  .grp-row input { width: 22px; height: 22px; accent-color: var(--green); flex-shrink: 0; }
+  .grp-row .g-name { font-weight: 700; font-size: 0.92rem; color: var(--text); }
+  .grp-row .g-sub { font-size: 0.76rem; color: var(--text-muted); margin-top: 0.1rem; }
   .badge-adult { background: #e3f2fd; color: #1565c0; border: 1px solid #90caf9; }
   .badge-kid   { background: #fff8e1; color: #f57f17; border: 1px solid #ffcc02; }
 
@@ -422,6 +427,10 @@
           <div class="reg-id-label">Kode Grup Anda</div>
           <div class="reg-id-value" id="group-code-value"></div>
           <div style="font-size:0.75rem;color:var(--text-muted);margin-top:0.25rem">Simpan kode ini. Ketik di tab <em>Cari QR</em> untuk menampilkan semua QR Code dalam satu pendaftaran.</div>
+          <div id="group-qr-wrap" style="display:none">
+            <div class="qr-center" id="group-qr" style="margin:0.9rem 0 0.4rem"></div>
+            <div style="font-size:0.78rem;color:var(--text-muted)"><strong>QR Grup:</strong> sekali scan untuk absen semua anggota (petugas akan mengonfirmasi siapa saja yang hadir).</div>
+          </div>
         </div>
         <p class="qr-hint" style="margin-bottom:1rem">Setiap orang punya QR Code sendiri. Screenshot atau cetak semuanya untuk absensi hari H. Naikkan kecerahan layar dan matikan mode gelap saat scan.</p>
         <div id="group-people"></div>
@@ -660,7 +669,7 @@ const BANK_ATAS   = 'BPPKK DIY';
 let FREE_EVENT    = false;
 
 // Alamat halaman ini di GitHub Pages (dipakai untuk link QR di pesan WhatsApp), harus diakhiri tanda /
-// Repo: https://github.com/techn0newbie/bppkk.diy.registration.app
+// Repo: https://github.com/techn0newbie/christmas.land.into.bethlehem
 const BASE_URL    = 'https://techn0newbie.github.io/christmas.land.into.bethlehem/';
 // ============================================================
 
@@ -1133,6 +1142,12 @@ function showGroupResult(data) {
   const gcb = document.getElementById('group-code-box');
   if (data.kodeGrup) { document.getElementById('group-code-value').textContent = data.kodeGrup; gcb.style.display = ''; }
   else gcb.style.display = 'none';
+  // QR Grup hanya berguna kalau ada 2 orang atau lebih
+  const gqw = document.getElementById('group-qr-wrap');
+  if (data.kodeGrup && data.people.length >= 2) {
+    gqw.style.display = '';
+    renderGroupQR('group-qr', data.kodeGrup, 190);
+  } else gqw.style.display = 'none';
   applyRegMode();
   document.getElementById('group-result').style.display = 'block';
   setTimeout(() => document.getElementById('group-result').scrollIntoView({ behavior: 'smooth', block: 'start' }), 100);
@@ -1309,6 +1324,13 @@ function renderQR(elId, data) {
   });
 }
 
+// QR Grup berisi Kode Grup saja (contoh G9010001); scanner lalu menampilkan daftar anggota untuk dikonfirmasi
+function renderGroupQR(elId, kode, size) {
+  const el = document.getElementById(elId);
+  el.innerHTML = '';
+  new QRCode(el, { text: kode, width: size, height: size, colorDark: '#000000', colorLight: '#ffffff', correctLevel: QRCode.CorrectLevel.H });
+}
+
 function ticketBadgeHTML(tiket) {
   const k   = String(tiket || '').trim().toLowerCase();
   const cls = ['platinum', 'gold', 'silver', 'bronze', 'free'].indexOf(k) >= 0 ? 'badge-' + k : 'badge-other';
@@ -1366,6 +1388,7 @@ function resetForm() {
   ['g-phone','g-phone2','g-kota','g-pd'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
   document.getElementById('group-result').style.display = 'none';
   document.getElementById('group-people').innerHTML = '';
+  document.getElementById('group-qr').innerHTML = '';
   clearAlert('group-alert'); clearAlert('count-alert');
   const gb = document.getElementById('group-submit-btn');
   gb.disabled = false; gb.textContent = 'Daftar Sekarang →';
@@ -1400,6 +1423,26 @@ async function doLookup() {
       // Build cards for all results
       const container = document.getElementById('lq-card');
       container.innerHTML = '';
+
+      // QR Grup: satu kartu untuk setiap Kode Grup yang anggotanya 2 orang atau lebih
+      const groupCount = {};
+      results.forEach(r => { if (r.kodeGrup) groupCount[r.kodeGrup] = (groupCount[r.kodeGrup] || 0) + 1; });
+      Object.keys(groupCount).filter(k => groupCount[k] >= 2).forEach((kode, gi) => {
+        const gcard = document.createElement('div');
+        gcard.style.cssText = 'background:white;border:2px solid var(--amber);border-radius:14px;overflow:hidden;margin-bottom:1rem;';
+        gcard.innerHTML =
+          '<div style="background:var(--amber);color:white;padding:0.85rem 1.25rem;text-align:center">' +
+            '<div style="font-size:0.78rem;opacity:0.9">QR Grup</div>' +
+            '<div style="font-size:1rem;font-weight:700;margin-top:0.1rem">' + groupCount[kode] + ' orang dalam satu pendaftaran</div>' +
+          '</div>' +
+          '<div style="padding:1.1rem;text-align:center">' +
+            '<div style="font-family:monospace;font-size:1.2rem;font-weight:800;color:var(--amber);letter-spacing:2px;margin-bottom:0.5rem">' + esc(kode) + '</div>' +
+            '<div id="qrcode-group-' + gi + '" class="qr-center" style="margin-bottom:0.25rem"></div>' +
+            '<p class="qr-hint">Sekali scan untuk absen semua anggota. Petugas akan mengonfirmasi siapa saja yang hadir.</p>' +
+          '</div>';
+        container.appendChild(gcard);
+        setTimeout(() => { if (document.getElementById('qrcode-group-' + gi)) renderGroupQR('qrcode-group-' + gi, kode, 200); }, 100);
+      });
 
       results.forEach((r, idx) => {
         const isLunas = String(r.payment).trim().toLowerCase() === 'lunas';
@@ -1588,6 +1631,7 @@ function checkPassword() {
 
 function lockScanner() {
   stopScanner();
+  cancelGroup();
   document.getElementById('pw-gate').style.display         = 'block';
   document.getElementById('scanner-content').style.display = 'none';
   document.getElementById('pw-input').disabled = false;
@@ -1672,7 +1716,11 @@ function stopScanner() {
   if (i) i.style.display = 'none';
 }
 
+let activeGroupCode = null;   // Kode Grup yang daftarnya sedang terbuka di layar petugas
+
 async function processQR(text) {
+  // Kamera yang masih mengarah ke QR Grup yang sama tidak boleh membuka ulang daftar (centang petugas bisa hilang)
+  if (activeGroupCode && String(text).trim().toUpperCase() === activeGroupCode) return;
   const div = document.getElementById('scan-result');
   div.style.display = 'block';
   div.style.background = 'var(--green-light)';
@@ -1695,6 +1743,7 @@ async function checkAttendance(qrText) {
     const url  = SCRIPT_URL + '?' + new URLSearchParams({ action: 'checkin', qr: qrText });
     const res  = await fetch(url);
     const data = await res.json();
+    if (data.status === 'group') { showGroupPanel(data); return; }
     const t    = tiketInfo(data.tiket);
 
     if (data.status === 'success') {
@@ -1727,6 +1776,101 @@ async function checkAttendance(qrText) {
     div.style.background = '#FCEBEB'; div.style.borderColor = '#F7C1C1';
     div.innerHTML = '<div class="scan-name">❌ Gagal Terhubung</div><div class="scan-detail">' + e.message + '</div><span class="scan-badge badge-error">Error</span>';
   }
+}
+
+// ============================================================
+//  CHECK-IN GRUP: daftar anggota dengan kotak centang, petugas konfirmasi
+// ============================================================
+function showGroupPanel(data) {
+  const div = document.getElementById('scan-result');
+  activeGroupCode = data.kodeGrup;
+  div.style.display = 'block'; div.style.background = 'var(--green-light)'; div.style.borderColor = '#F0C4B5';
+
+  const waiting = data.members.filter(m => !m.hadir).length;
+  let h = '<div class="scan-name">👨‍👩‍👧 Grup ' + esc(data.kodeGrup) + ' — ' + data.members.length + ' orang</div>' +
+          '<div class="scan-detail">' + (waiting > 0 ? 'Centang yang hadir, lalu tekan tombol di bawah.' : 'Semua anggota grup sudah tercatat hadir.') + '</div>' +
+          '<div style="margin-top:0.7rem">';
+  data.members.forEach(m => {
+    const kid  = String(m.jenis).toLowerCase() === 'anak';
+    const info = esc(m.id) + (m.jenis ? '  •  ' + esc(m.jenis) + (kid && m.umur ? ' ' + esc(m.umur) + ' th' : '') : '') +
+                 (m.hadir ? '  •  ✅ Sudah hadir ' + esc(m.checkin_time) : '');
+    h += '<label class="grp-row' + (m.hadir ? ' done' : '') + '">' +
+           '<input type="checkbox" class="grp-check" value="' + esc(m.id) + '"' + (m.hadir ? ' checked disabled' : ' checked') + ' onchange="updateGroupCount()">' +
+           '<span><div class="g-name">' + esc(m.nama) + (m.panggilan ? ' (' + esc(m.panggilan) + ')' : '') + '</div>' +
+           '<div class="g-sub">' + info + '</div></span></label>';
+  });
+  h += '</div>';
+  if (waiting > 0) {
+    h += '<button class="btn-primary" id="grp-confirm-btn" onclick="confirmGroup()" style="margin-top:0.4rem"></button>' +
+         '<button class="btn-outline" onclick="cancelGroup()">Batal</button>';
+  } else {
+    h += '<button class="btn-outline" onclick="cancelGroup()">Tutup</button>';
+  }
+  div.innerHTML = h;
+  div.dataset.kode = data.kodeGrup;
+  updateGroupCount();
+  div.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+function selectedGroupIds() {
+  return Array.from(document.querySelectorAll('#scan-result .grp-check:not(:disabled):checked')).map(el => el.value);
+}
+
+function updateGroupCount() {
+  const btn = document.getElementById('grp-confirm-btn');
+  if (!btn) return;
+  const n = selectedGroupIds().length;
+  btn.disabled = n === 0;
+  btn.textContent = n === 0 ? 'Pilih minimal 1 orang' : '✅ Catat Kehadiran (' + n + ' orang)';
+}
+
+function cancelGroup() {
+  activeGroupCode = null;
+  const div = document.getElementById('scan-result');
+  div.style.display = 'none'; div.innerHTML = '';
+}
+
+async function confirmGroup() {
+  const div  = document.getElementById('scan-result');
+  const kode = div.dataset.kode;
+  const ids  = selectedGroupIds();
+  if (!kode || ids.length === 0) return;
+  const btn = document.getElementById('grp-confirm-btn');
+  if (btn) { btn.disabled = true; btn.textContent = '⏳ Mencatat...'; }
+
+  try {
+    const url  = SCRIPT_URL + '?' + new URLSearchParams({ action: 'checkingroup', kode, ids: JSON.stringify(ids) });
+    const res  = await fetch(url);
+    const data = await res.json();
+
+    if (data.status === 'success') {
+      activeGroupCode = null;
+      div.style.background = 'var(--ok-light)'; div.style.borderColor = 'var(--ok-border)';
+      let h = '<div class="scan-name" style="color:var(--ok-dark)">✅ ' + data.marked + ' orang tercatat hadir</div>' +
+              '<div class="scan-detail">Grup ' + esc(data.kodeGrup) + '  •  ' + esc(data.checkin_time) + '</div><div style="margin-top:0.6rem">';
+      data.results.forEach(r => {
+        const label = r.status === 'success'    ? '✅ Hadir tercatat'
+                    : r.status === 'already'    ? '⚠️ Sudah tercatat sebelumnya'
+                    : r.status === 'notingroup' ? '❌ Bukan anggota grup ini'
+                    :                             '❌ ID tidak ditemukan';
+        h += '<div class="scan-detail" style="margin-top:0.25rem"><strong>' + esc(r.nama || r.id) + '</strong>  •  ' + label + '</div>';
+      });
+      div.innerHTML = h + '</div>';
+    } else {
+      showAlertInScan(div, data.message || 'Gagal mencatat kehadiran');
+    }
+  } catch (e) {
+    showAlertInScan(div, 'Gagal terhubung. Periksa koneksi internet, lalu tekan tombol lagi.');
+    updateGroupCount();
+  }
+}
+
+// Pesan galat kecil di bawah daftar grup; daftar dan centang tetap ada
+function showAlertInScan(div, msg) {
+  let el = document.getElementById('grp-error');
+  if (!el) { el = document.createElement('div'); el.id = 'grp-error'; el.className = 'alert alert-error'; div.appendChild(el); }
+  el.textContent = '❌ ' + msg;
+  updateGroupCount();
 }
 
 // ============================================================
